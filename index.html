@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Webkamera & Vær – Kolbotn & Akerskogen</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --card: #1a2138;
+      --accent: #3b82f6;
+      --text: #e0e7ff;
+    }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--card);
+      padding: 15px;
+      font-size: 1.5rem;
+      font-weight: bold;
+      color: var(--accent);
+    }
+    header img {
+      width: 40px;
+      height: 40px;
+    }
+    main {
+      padding: 20px;
+      display: grid;
+      gap: 20px;
+    }
+    section {
+      background: var(--card);
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.4);
+    }
+    h2 {
+      color: var(--accent);
+      margin-top: 0;
+    }
+    .camera-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+      gap: 15px;
+    }
+    iframe, img {
+      width: 100%;
+      height: 315px;
+      border-radius: 8px;
+      border: none;
+      object-fit: cover;
+    }
+    .weather-container {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 10px;
+    }
+    .weather-day {
+      background: #11182c;
+      padding: 10px;
+      border-radius: 8px;
+      text-align: center;
+    }
+    .weather-day img {
+      width: 35px;
+      height: 35px;
+    }
+    .today {
+      font-size: 1.2rem;
+      font-weight: bold;
+    }
+    .spinner {
+      border: 3px solid rgba(255, 255, 255, 0.2);
+      border-top: 3px solid var(--accent);
+      border-radius: 50%;
+      width: 24px;
+      height: 24px;
+      animation: spin 1s linear infinite;
+      margin: auto;
+    }
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    .refresh-btn {
+      margin-top: 10px;
+      padding: 8px 12px;
+      border: none;
+      border-radius: 6px;
+      background: var(--accent);
+      color: white;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <img id="title-weather-icon" src="" alt="vær">
+    Webkamera & Vær – Kolbotn & Akerskogen
+  </header>
+  <main>
+    <section>
+      <h2>Kolbotn – Kamera</h2>
+      <div class="camera-grid">
+        <iframe src="https://multi.kamerakartet.no/0227855633a228604575af917d5b186a27b2"></iframe>
+        <img src="https://voksenlia.net/cam4/voksenlia.jpg?hash=1755676420" alt="Voksenlia">
+      </div>
+    </section>
+    <section>
+      <h2>Kolbotn – Vær</h2>
+      <div id="weather-kolbotn"><div class="spinner"></div></div>
+      <button class="refresh-btn" onclick="loadWeather()">Oppdater vær</button>
+    </section>
+    <section>
+      <h2>Akerskogen (Råde) – Kamera</h2>
+      <div class="camera-grid">
+        <iframe src="https://multi.kamerakartet.no/2471099eadc0f5c23071e28cd068c9b8e4ba"></iframe>
+        <iframe src="https://www.youtube.com/embed/_rRS1k6nxgI?si=OHA8tPjNDkY7KLjZ" allowfullscreen></iframe>
+      </div>
+    </section>
+    <section>
+      <h2>Akerskogen (Råde) – Vær</h2>
+      <div id="weather-akerskogen"><div class="spinner"></div></div>
+      <button class="refresh-btn" onclick="loadWeather()">Oppdater vær</button>
+    </section>
+  </main>
+  <script>
+    async function fetchWeather(lat, lon, targetId, isTitle=false) {
+      const url = `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${lat}&lon=${lon}`;
+      try {
+        const res = await fetch(url, { headers: { "User-Agent": "WebApp/1.0 https://github.com/" }});
+        const data = await res.json();
+        const container = document.getElementById(targetId);
+        container.innerHTML = "";
+        const timeseries = data.properties.timeseries;
+
+        // dagens vær
+        const today = timeseries[0];
+        const temp = today.data.instant.details.air_temperature;
+        const wind = today.data.instant.details.wind_speed;
+        const symbol = today.data.next_1_hours?.summary.symbol_code || "cloudy";
+        const iconUrl = `https://api.met.no/weatherapi/weathericon/2.0/?symbol=${symbol}&content_type=image/png`;
+
+        const todayDiv = document.createElement("div");
+        todayDiv.className = "weather-day today";
+        todayDiv.innerHTML = `
+          <img src="${iconUrl}" alt="vær">
+          <div>${temp}°C, ${wind} m/s</div>
+          <div>I dag</div>
+        `;
+        container.appendChild(todayDiv);
+
+        // neste 7 dager (hver 24. time)
+        for (let i = 24; i <= 24*7; i+=24) {
+          const entry = timeseries[i];
+          if (!entry) continue;
+          const t = new Date(entry.time);
+          const d = t.toLocaleDateString("nb-NO", { weekday:"short" });
+          const tempd = entry.data.instant.details.air_temperature;
+          const sym = entry.data.next_6_hours?.summary.symbol_code || "cloudy";
+          const icon = `https://api.met.no/weatherapi/weathericon/2.0/?symbol=${sym}&content_type=image/png`;
+          const div = document.createElement("div");
+          div.className = "weather-day";
+          div.innerHTML = `
+            <img src="${icon}" alt="vær">
+            <div>${tempd}°C</div>
+            <div>${d}</div>
+          `;
+          container.appendChild(div);
+        }
+
+        // oppdater header ikon hvis Kolbotn
+        if(isTitle) {
+          document.getElementById("title-weather-icon").src = iconUrl;
+        }
+
+      } catch(err) {
+        document.getElementById(targetId).innerHTML = "Feil ved lasting av værdata";
+      }
+    }
+
+    function loadWeather() {
+      fetchWeather(59.8104, 10.8025, "weather-kolbotn", true);
+      fetchWeather(59.3573, 10.8717, "weather-akerskogen");
+    }
+    loadWeather();
+    setInterval(loadWeather, 15*60*1000);
+  </script>
+</body>
+</html>
